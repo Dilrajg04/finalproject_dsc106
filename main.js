@@ -160,7 +160,7 @@ function init(data, world) {
       .attr("x", (d) => projection([d.lon, d.lat])[0] + (d.name === SD ? -1 : 1) * (radius(warming(d, state.scen, state.year)) + 4));
     yearLabel.text(state.year);
     drawMapAnnotations();
-    const scenName = state.scen === "ssp245" ? "middle-road scenario (SSP2-4.5)" : "high-emissions scenario (SSP5-8.5)";
+    const scenName = state.scen === "ssp245" ? "current-path scenario (SSP2-4.5)" : "worst-case scenario (SSP5-8.5)";
     sourceLabel.classed("future", state.year > 2026)
       .text(state.year > 2026
         ? `PROJECTION · average of 5 CMIP6 climate models · ${scenName}`
@@ -225,13 +225,21 @@ function init(data, world) {
       const k = this.dataset.fact;
       if (facts[k] != null && facts[k] !== "") this.textContent = facts[k];
     });
-    // the takeaway sentence compares "where you live" with "how the world acts"
+    // the takeaway stays on the current path (SSP2-4.5), the closest match to today's policies
     const hottest = ranked[ranked.length - 1];
-    const placeGap = hottest.v - sd245, pathGap = sd585 - sd245;
-    const line = pathGap > placeGap
-      ? `Where you live changes how much you warm. <strong>How the world acts changes it more.</strong> Switching to the high-emissions path adds ${pathGap.toFixed(1)} °C to San Diego's future, more than the ${placeGap.toFixed(1)} °C gap between San Diego and ${hottest.c.name}, the fastest-warming city on our map.`
-      : `Where you live matters a lot: ${hottest.c.name} warms ${placeGap.toFixed(1)} °C more than San Diego. But emissions matter too: the high-emissions path adds ${pathGap.toFixed(1)} °C to San Diego's own future.`;
-    d3.select("#takeaway-text").html(`The ocean buys San Diego time, not safety. ${line}`);
+    const deg = (v) => `${v.toFixed(1)} °C`;
+    const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    const yrs = (n) => `${words[n] ?? n} year${n === 1 ? "" : "s"}`;
+    const vsWorld = glob ? `the global average (${deg(warming(glob, "ssp245", 2100))}) and ` : "";
+    const timing = sdC && gC
+      ? `However, measured against the Paris Agreement's 1.5 °C limit, San Diego's head start is small: the world as a whole passes 1.5 °C around ${gC}, and San Diego passes it around ${sdC}, <strong>only ${yrs(sdC - gC)} later</strong>.`
+      : sdC ? `However, San Diego still passes the Paris Agreement's 1.5 °C limit around ${sdC}.` : "";
+    d3.select("#takeaway-text").html(
+      `The ocean slows San Diego's warming, but cannot prevent it. ` +
+      `On our current path, based on today's climate policies, San Diego warms ${deg(sd245)} by 2100, ` +
+      `below ${vsWorld}${hottest.c.name} (${deg(hottest.v)}). ${timing} ` +
+      `And in the worst case, if emissions keep climbing, San Diego's warming can get as high as ${deg(sd585)} by 2100.`
+    );
   }
 
   // ================= TAKEAWAY: DUMBBELL CHART =================
@@ -249,18 +257,39 @@ function init(data, world) {
     svg.append("g").attr("class", "axis grid").attr("transform", `translate(0,${H - m.b})`)
       .call(d3.axisBottom(x).ticks(6).tickSize(-(H - m.t - m.b)).tickFormat((v) => "+" + v + "°C"))
       .call((g) => g.select(".domain").remove());
+    // reference line: the Paris Agreement's 1.5 °C limit, drawn under the rows
+    svg.append("line").attr("class", "ref-line").attr("x1", x(1.5)).attr("x2", x(1.5)).attr("y1", m.t - 4).attr("y2", H - m.b);
+    svg.append("text").attr("class", "lbl").attr("x", x(1.5) + 6).attr("y", H - m.b - 6).text("Paris limit (1.5 °C)");
     const g = svg.append("g").selectAll("g").data(rows).join("g").attr("transform", (d) => `translate(0,${y(d.n) + y.bandwidth() / 2})`);
     g.append("text").attr("class", (d) => "db-name" + (d.n === SD ? " sd" : "")).attr("x", m.l - 10).attr("dy", "0.35em").attr("text-anchor", "end").text((d) => d.n);
-    g.append("line").attr("class", "db-link").attr("x1", (d) => x(d.a)).attr("x2", (d) => x(d.b));
-    g.append("circle").attr("class", "db-a").attr("r", 7).attr("cx", (d) => x(d.a));
-    g.append("circle").attr("class", "db-b").attr("r", 7).attr("cx", (d) => x(d.b));
-    g.append("text").attr("class", "lbl").attr("x", (d) => x(d.b) + 12).attr("dy", "0.35em").text((d) => `${fmt1(d.b)} (+${(d.b - d.a).toFixed(1)})`);
-    // key
+    // dots are colored by how hot they get, in 1 °C steps
+    const bins = [3, 4, 5, 6];
+    const heat = (v) => `var(--h${d3.bisectRight(bins, v)})`;
+    const defs = svg.append("defs");
+    rows.forEach((d, i) => {
+      const gr = defs.append("linearGradient").attr("id", `db-grad-${i}`).attr("gradientUnits", "userSpaceOnUse")
+        .attr("x1", x(d.a)).attr("x2", x(d.b)).attr("y1", 0).attr("y2", 0);
+      gr.append("stop").attr("offset", "0%").style("stop-color", heat(d.a)).style("stop-opacity", 0.6);
+      gr.append("stop").attr("offset", "100%").style("stop-color", heat(d.b)).style("stop-opacity", 0.9);
+    });
+    g.append("line").attr("class", "db-link").attr("x1", (d) => x(d.a)).attr("x2", (d) => x(d.b) - 10).attr("stroke", (d, i) => `url(#db-grad-${i})`);
+    // fill shows the scenario: filled dot = current path, hollow ring = worst case
+    g.append("circle").attr("class", "db-a").attr("r", 7).attr("cx", (d) => x(d.a)).style("fill", (d) => heat(d.a));
+    g.append("circle").attr("class", "db-b").attr("r", 8).attr("cx", (d) => x(d.b)).style("stroke", (d) => heat(d.b));
+    g.append("text").attr("class", "lbl db-val").attr("x", (d) => x(d.b) + 14).attr("dy", "0.35em").style("fill", (d) => heat(d.b))
+      .text((d) => `${fmt1(d.b)} (+${(d.b - d.a).toFixed(1)})`);
+    // key: filled vs hollow = scenario, color = warming step
     const key = svg.append("g").attr("transform", `translate(${m.l},12)`);
-    key.append("circle").attr("class", "db-a").attr("r", 6).attr("cx", 6);
-    key.append("text").attr("class", "lbl").attr("x", 18).attr("dy", "0.35em").text("Middle road (SSP2-4.5)");
-    key.append("circle").attr("class", "db-b").attr("r", 6).attr("cx", 190);
-    key.append("text").attr("class", "lbl").attr("x", 202).attr("dy", "0.35em").text("High emissions (SSP5-8.5)");
+    key.append("circle").attr("class", "db-key-a").attr("r", 6).attr("cx", 6);
+    key.append("text").attr("class", "lbl").attr("x", 16).attr("dy", "0.35em").text("Current path (SSP2-4.5)");
+    key.append("circle").attr("class", "db-key-b").attr("r", 6).attr("cx", 176);
+    key.append("text").attr("class", "lbl").attr("x", 190).attr("dy", "0.35em").text("Worst case (SSP5-8.5)");
+    const steps = ["<3°", "3–4°", "4–5°", "5–6°", "6°+"];
+    const sk = key.append("g").attr("transform", "translate(340,0)");
+    steps.forEach((t, i) => {
+      sk.append("rect").attr("x", i * 54).attr("y", -6).attr("width", 12).attr("height", 12).attr("rx", 3).style("fill", `var(--h${i})`);
+      sk.append("text").attr("class", "lbl").attr("x", i * 54 + 16).attr("dy", "0.35em").text(t);
+    });
   }
 
   // ================= GUESS + LINE CHART =================
