@@ -13,11 +13,16 @@
 <body>
 <header class="wrap hero">
   <h1>San Diego Temperature vs The World</h1>
-  <p class="byline">Kyle Shiroma, Yue Hu, Dilraj Grewal, and Roberto Echeverria Sosa &middot; DSC 106 Final Project (prototype)</p>
+  <p class="byline">Kyle Shiroma, Yue Hu, Dilraj Grewal, and Roberto Echeverria Sosa &middot; DSC 106 Final Project</p>
   <p class="hook" id="hook">Climate change is warming every city on Earth. But is your city warming as fast as everyone else's?</p>
 </header>
 
 <main class="wrap">
+  <!-- STORY: AND -->
+  <section class="story">
+    <p>Every city in the world is getting warmer. Our five climate models put the planet's warming since the late 1800s at about <span data-fact="globalNow">1 °C</span> already, and they agree it keeps going through 2100. <strong>Press play below</strong> and watch every city's dot grow and darken as the century goes on.</p>
+  </section>
+
   <!-- 1. MAP -->
   <section class="block">
     <div class="section-head">
@@ -50,6 +55,14 @@
     <p class="source-note"><strong>Where do these numbers come from?</strong> Every value is output from five published climate models in <a href="https://pcmdi.llnl.gov/CMIP6/" target="_blank" rel="noopener">CMIP6</a>, the international model comparison used by the UN's IPCC climate reports. Years up to 2014 are the models' simulations of the past; later years are projections that assume a future emissions path. They show the expected long-term trend, not a forecast for any single year.</p>
   </section>
 
+  <!-- STORY: BUT -->
+  <section class="story">
+    <h2 class="story-head">But not every city warms the same</h2>
+    <p>Look at who ends up at the bottom of the ranking: <span data-fact="coolest">Buenos Aires, London, Singapore and San Diego</span>. All of them sit right next to a large ocean. The top of the list, <span data-fact="hottest">Toronto, Moscow and Chicago</span>, is deep inside a continent. Oceans soak up heat and warm much more slowly than land, so they hold nearby coastal cities back.</p>
+    <p>That is San Diego's advantage. Its neighbors are not so lucky: by 2100, <strong>Los Angeles</strong> warms <span data-fact="laGap">0.4 °C</span> more and <strong>Phoenix</strong> <span data-fact="phxGap">0.7 °C</span> more, even though they are only a few hours' drive away.</p>
+    <p class="aside">One caution: a climate model divides the world into grid cells about 100&ndash;250 km wide, so San Diego's cell includes part of the Pacific itself. Some of its slow warming comes from that ocean water. Both are real, though: San Diego's weather is shaped by the ocean every day.</p>
+  </section>
+
   <!-- 2. GUESS -->
   <section class="block guess" id="guess">
     <div class="section-head">
@@ -72,18 +85,38 @@
     <p class="sub" id="lines-sub">Lines show the 5-model average (10-year smoothing); shaded bands show the range across the 5 models.</p>
   </section>
 
+  <!-- STORY: THEREFORE (TAKEAWAY) -->
+  <section class="block takeaway" id="takeaway">
+    <h2 class="story-head">So what does this mean for San Diego?</h2>
+    <div class="stat-row">
+      <div class="stat"><span class="stat-num" data-fact="sdCross">2043</span><span class="stat-label">the year San Diego passes +1.5&nbsp;°C (10-year average), about <span data-fact="sdDelay">5 years</span> after the world as a whole</span></div>
+      <div class="stat"><span class="stat-num" data-fact="sd245">+2.8&nbsp;°C</span><span class="stat-label">San Diego by 2100 on the middle-road path</span></div>
+      <div class="stat"><span class="stat-num" data-fact="sd585">+4.6&nbsp;°C</span><span class="stat-label">San Diego by 2100 if emissions stay high</span></div>
+    </div>
+    <p class="takeaway-text" id="takeaway-text">The ocean buys San Diego time, not safety.</p>
+    <div id="dumbbell" class="chart"></div>
+    <p class="sub">Warming by 2081&ndash;2100 compared with 1850&ndash;1900, average of 5 CMIP6 models. Each line connects the middle-road and high-emissions futures for the same place.</p>
+  </section>
+
+  <!-- DEMO VIDEO: after uploading to YouTube, paste the embed link below and delete style="display:none" -->
+  <section class="block" id="video" style="display:none">
+    <h2>Watch the 2-minute demo</h2>
+    <div class="video-wrap">
+      <iframe src="https://www.youtube.com/embed/YOUR_VIDEO_ID" title="Project demo video" allowfullscreen></iframe>
+    </div>
+  </section>
+
   <p class="method" id="method"><strong>Data &amp; transformations.</strong> Near-surface air temperature (<code>tas</code>, monthly) from five CMIP6 climate models, read from the public CMIP6 archive on Google Cloud. For each city we take the model grid cell nearest to it (about 100&ndash;250 km wide, so coastal cities partly include ocean). Monthly values are averaged into yearly values, then each model is compared with its own 1850&ndash;1900 average, so differences between models' absolute temperatures cancel out. Historical runs cover 1850&ndash;2014; scenario runs cover 2015&ndash;2100. The map averages the 20 years ending in the selected year and the 5 models together.</p>
 
-  <!-- WRITE-UP: write these yourselves (at least 4 sentences each, per the rubric). -->
-  <article class="writeup">
-    <h2>Prototype write-up</h2>
+  <details class="writeup">
+    <summary>Prototype write-up (November 18)</summary>
     <h3>What have we done so far?</h3>
-    <p>We decided on using the CMIP6 climate dataset to answer the question: “How does San Diego’s projected warming compare to major cities around the world?”. We then built a data pipeline that pulls monthly near-surface air temperatures from five climate models, (CESM2, GFDL-ESM4, MPI-ESM1-2-LR, UKESM1-0-LL and IPSL-CM6A-LR) respectively. We ran these models through 3 runs: the historical period from (1850 to 2014), the middle-road SSP2-4.5 and high emissions SSP5-8.5 (2015 to 2100). From these runs we extracted 24 major cities plus a global average and built a D3 page around visualizing them with a world map, a city ranking and an interactive guess to reveal a comparison chart. Additionally we added a timeline slider with a play button that animates rising temperatures across major cities worldwide from 1850 to 2100, alongside an animated cities ranked chart.
+    <p>We decided on using the CMIP6 climate dataset to answer the question: “How does San Diego’s projected warming compare to major cities around the world?”. We then built a data pipeline that pulls monthly near-surface air temperatures from five climate models, (CESM2, GFDL-ESM4, MPI-ESM1-2-LR, UKESM1-0-LL and IPSL-CM6A-LR) respectively. We ran these models through 3 runs: the historical period from (1850 to 2014), the middle-road SSP2-4.5 and high emissions SSP5-8.5 (2015 to 2100). From these runs we extracted 24 major cities plus a global average and built a D3 page around visualizing them with a world map, a city ranking and an interactive guess to reveal a comparison chart. Additionally we added a timeline slider with a play button that animates rising temperatures across major cities worldwide from 1900 to 2100, alongside an animated cities ranked chart.
 </p>
     <h3>What will be the most challenging part of our project to design, and why?</h3>
-    <p>Our biggest challenge would be the model grid size. Each cell spans roughly 100-250km and our question is based upon cities which may be smaller in area. San Diego’s cell for example includes part of the Pacific, which warms much slower than land, and some of the city’s “low warning” may come from the ocean rather than the city itself. The models also disagree, with Lagos ranging from +1.5 to +4.0 C and UKESM1 and CESM2 models run hot enough to push the global average up to +3.1 C, making it difficult to visualize without confusing readers. While running through the models we also had to adjust our narrative: our proposal said San Diego would warm the least, but the data now ranks it 4th lowest, which the story has to follow the data and on the technical side, non standard model calendars broke our data run during testing until we installed cftime.
+    <p>Our biggest challenge would be the model grid size. Each cell spans roughly 100-250km and our question is based upon cities which may be smaller in area. San Diego’s cell for example includes part of the Pacific, which warms much slower than land, and some of the city’s “low warming” may come from the ocean rather than the city itself. The models also disagree, with Lagos ranging from +1.5 to +4.0 C and UKESM1 and CESM2 models run hot enough to push the global average up to +3.1 C, making it difficult to visualize without confusing readers. While running through the models we also had to adjust our narrative: our proposal said San Diego would warm the least, but the data now ranks it 4th lowest, which the story has to follow the data and on the technical side, non standard model calendars broke our data run during testing until we installed cftime.
 </p>
-  </article>
+  </details>
 </main>
 
 <div id="tooltip" role="tooltip" hidden></div>

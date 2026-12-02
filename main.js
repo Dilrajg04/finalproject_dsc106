@@ -80,6 +80,7 @@ function init(data, world) {
 
   const yearLabel = mapSvg.append("text").attr("class", "map-year").attr("x", 24).attr("y", MH - 40);
   const sourceLabel = mapSvg.append("text").attr("class", "map-source").attr("x", 26).attr("y", MH - 20);
+  const annoMapG = mapSvg.append("g").attr("class", "map-anno");   // raised above dots later
   const dotsG = mapSvg.append("g");
   const labelsG = mapSvg.append("g");
   const dots = dotsG.selectAll("circle").data(realCities, (d) => d.name).join("circle")
@@ -154,9 +155,11 @@ function init(data, world) {
       .transition().duration(250)
       .attr("fill", (d) => color(warming(d, state.scen, state.year)))
       .attr("r", (d) => radius(warming(d, state.scen, state.year)));
-    labels.transition().duration(250)
-      .attr("x", (d) => projection([d.lon, d.lat])[0] + radius(warming(d, state.scen, state.year)) + 4);
+    labels.attr("text-anchor", (d) => (d.name === SD ? "end" : "start"))
+      .transition().duration(250)
+      .attr("x", (d) => projection([d.lon, d.lat])[0] + (d.name === SD ? -1 : 1) * (radius(warming(d, state.scen, state.year)) + 4));
     yearLabel.text(state.year);
+    drawMapAnnotations();
     const scenName = state.scen === "ssp245" ? "middle-road scenario (SSP2-4.5)" : "high-emissions scenario (SSP5-8.5)";
     sourceLabel.classed("future", state.year > 2026)
       .text(state.year > 2026
@@ -168,6 +171,96 @@ function init(data, world) {
     d3.select("#map-title").text(`How much warmer each city gets by ${state.year}`);
     d3.select("#year-out").text(state.year);
     drawRank();
+  }
+
+  // ================= MAP ANNOTATIONS =================
+  function drawMapAnnotations() {
+    annoMapG.raise().selectAll("*").remove();
+    if (state.year < 1990) return;            // warming is too small to talk about before then
+    const la = byName.get("Los Angeles");
+    const sdv = warming(sd, state.scen, state.year), lav = la ? warming(la, state.scen, state.year) : null;
+    // San Diego vs Los Angeles callout, placed out in the Pacific
+    const [sx, sy] = projection([sd.lon, sd.lat]);
+    const [tx, ty] = projection([-160, 14]);
+    annoMapG.append("path").attr("class", "anno-line")
+      .attr("d", `M${sx - radius(sdv) - 2},${sy + 2} Q${sx - 40},${ty - 10} ${tx + 118},${ty - 18}`);
+    const t = annoMapG.append("text").attr("class", "anno-text").attr("x", tx).attr("y", ty);
+    t.append("tspan").attr("x", tx).attr("dy", 0).attr("class", "anno-strong").text(`San Diego ${fmt1(sdv)}`);
+    if (lav != null) t.append("tspan").attr("x", tx).attr("dy", 15).text(`Los Angeles ${fmt1(lav)}, just 120 miles north`);
+    // fastest-warming city callout
+    const top = realCities.map((c) => ({ c, v: warming(c, state.scen, state.year) })).sort((a, b) => b.v - a.v)[0];
+    if (top && top.c !== sd) {
+      const [cx, cy] = projection([top.c.lon, top.c.lat]);
+      const up = cy - radius(top.v) - 30;
+      annoMapG.append("line").attr("class", "anno-line").attr("x1", cx).attr("x2", cx).attr("y1", cy - radius(top.v) - 2).attr("y2", up + 4);
+      annoMapG.append("text").attr("class", "anno-text anno-strong").attr("x", cx).attr("y", up).attr("text-anchor", "middle")
+        .text(`Fastest: ${top.c.name} ${fmt1(top.v)}`);
+    }
+  }
+
+  // ================= STORY FACTS (filled from the data, so the text always matches it) =================
+  // same smoothing as the line chart (10-year, 5-model average), so the numbers match
+  function crossYear(c, scen, level) {
+    const hit = smoothSeries(c, scen).find((d) => d.y >= 1950 && d.mean >= level);
+    return hit ? hit.y : null;
+  }
+  function fillFacts() {
+    const glob = byName.get(GLOBAL);
+    const ranked = realCities.map((c) => ({ c, v: warming(c, "ssp245", 2100) })).sort((a, b) => a.v - b.v);
+    const names = (arr) => arr.map((d) => d.c.name).join(", ").replace(/, ([^,]*)$/, " and $1");
+    const sd245 = warming(sd, "ssp245", 2100), sd585 = warming(sd, "ssp585", 2100);
+    const gap = (n) => { const c = byName.get(n); return c ? warming(c, "ssp245", 2100) - sd245 : null; };
+    const sdC = crossYear(sd, "ssp245", 1.5), gC = glob ? crossYear(glob, "ssp245", 1.5) : null;
+    const facts = {
+      globalNow: glob ? `${warming(glob, "ssp245", 2025).toFixed(1)} °C` : "1 °C",
+      coolest: names(ranked.slice(0, ranked.findIndex((d) => d.c === sd) + 1)),
+      hottest: names(ranked.slice(-3).reverse()),
+      laGap: gap("Los Angeles") != null ? `${gap("Los Angeles").toFixed(1)} °C` : "",
+      phxGap: gap("Phoenix") != null ? `${gap("Phoenix").toFixed(1)} °C` : "",
+      sdCross: sdC ?? "after 2100",
+      sdDelay: sdC && gC ? `${sdC - gC} years` : "a few years",
+      sd245: fmt1(sd245), sd585: fmt1(sd585),
+    };
+    d3.selectAll("[data-fact]").each(function () {
+      const k = this.dataset.fact;
+      if (facts[k] != null && facts[k] !== "") this.textContent = facts[k];
+    });
+    // the takeaway sentence compares "where you live" with "how the world acts"
+    const hottest = ranked[ranked.length - 1];
+    const placeGap = hottest.v - sd245, pathGap = sd585 - sd245;
+    const line = pathGap > placeGap
+      ? `Where you live changes how much you warm. <strong>How the world acts changes it more.</strong> Switching to the high-emissions path adds ${pathGap.toFixed(1)} °C to San Diego's future, more than the ${placeGap.toFixed(1)} °C gap between San Diego and ${hottest.c.name}, the fastest-warming city on our map.`
+      : `Where you live matters a lot: ${hottest.c.name} warms ${placeGap.toFixed(1)} °C more than San Diego. But emissions matter too: the high-emissions path adds ${pathGap.toFixed(1)} °C to San Diego's own future.`;
+    d3.select("#takeaway-text").html(`The ocean buys San Diego time, not safety. ${line}`);
+  }
+
+  // ================= TAKEAWAY: DUMBBELL CHART =================
+  function drawDumbbell() {
+    const rows = ["San Diego", "Los Angeles", "Phoenix", GLOBAL]
+      .concat([realCities.map((c) => ({ c, v: warming(c, "ssp245", 2100) })).sort((a, b) => b.v - a.v)[0].c.name])
+      .filter((n, i, a) => byName.has(n) && a.indexOf(n) === i)
+      .map((n) => ({ n, a: warming(byName.get(n), "ssp245", 2100), b: warming(byName.get(n), "ssp585", 2100) }));
+    const W = 760, rh = 34, m = { t: 30, r: 70, b: 26, l: 120 };
+    const H = m.t + rows.length * rh + m.b;
+    const svg = d3.select("#dumbbell").append("svg").attr("viewBox", [0, 0, W, H]).attr("role", "img")
+      .attr("aria-label", "Warming by 2100 under two emissions paths");
+    const x = d3.scaleLinear().domain([0, Math.ceil(d3.max(rows, (d) => d.b))]).range([m.l, W - m.r]);
+    const y = d3.scaleBand().domain(rows.map((d) => d.n)).range([m.t, H - m.b]).padding(0.4);
+    svg.append("g").attr("class", "axis grid").attr("transform", `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).ticks(6).tickSize(-(H - m.t - m.b)).tickFormat((v) => "+" + v + "°C"))
+      .call((g) => g.select(".domain").remove());
+    const g = svg.append("g").selectAll("g").data(rows).join("g").attr("transform", (d) => `translate(0,${y(d.n) + y.bandwidth() / 2})`);
+    g.append("text").attr("class", (d) => "db-name" + (d.n === SD ? " sd" : "")).attr("x", m.l - 10).attr("dy", "0.35em").attr("text-anchor", "end").text((d) => d.n);
+    g.append("line").attr("class", "db-link").attr("x1", (d) => x(d.a)).attr("x2", (d) => x(d.b));
+    g.append("circle").attr("class", "db-a").attr("r", 7).attr("cx", (d) => x(d.a));
+    g.append("circle").attr("class", "db-b").attr("r", 7).attr("cx", (d) => x(d.b));
+    g.append("text").attr("class", "lbl").attr("x", (d) => x(d.b) + 12).attr("dy", "0.35em").text((d) => `${fmt1(d.b)} (+${(d.b - d.a).toFixed(1)})`);
+    // key
+    const key = svg.append("g").attr("transform", `translate(${m.l},12)`);
+    key.append("circle").attr("class", "db-a").attr("r", 6).attr("cx", 6);
+    key.append("text").attr("class", "lbl").attr("x", 18).attr("dy", "0.35em").text("Middle road (SSP2-4.5)");
+    key.append("circle").attr("class", "db-b").attr("r", 6).attr("cx", 190);
+    key.append("text").attr("class", "lbl").attr("x", 202).attr("dy", "0.35em").text("High emissions (SSP5-8.5)");
   }
 
   // ================= GUESS + LINE CHART =================
@@ -221,6 +314,20 @@ function init(data, world) {
     if (c) draw(state.revealed ? c : c.filter((d) => d.y <= 2025), "city");
 
     plotG.append("line").attr("class", "today").attr("x1", lx(2025)).attr("x2", lx(2025)).attr("y1", lm.t).attr("y2", LH - lm.b);
+    // reference line: the Paris Agreement's 1.5 C goal (a global target, shown for scale)
+    if (ly.domain()[1] > 1.5) {
+      plotG.append("line").attr("class", "ref-line").attr("x1", lx(1900)).attr("x2", lx(2100)).attr("y1", ly(1.5)).attr("y2", ly(1.5));
+      plotG.append("text").attr("class", "lbl").attr("x", lx(1902)).attr("y", ly(1.5) - 6).text("+1.5 °C: Paris Agreement goal for the planet");
+      const mark = (series, cls) => {
+        const hit = series.find((d) => d.mean >= 1.5);
+        if (!hit) return;
+        plotG.append("circle").attr("class", "cross-dot").attr("r", 5).attr("cx", lx(hit.y)).attr("cy", ly(1.5)).style("fill", `var(--${cls})`);
+        plotG.append("text").attr("class", "lbl").attr("x", lx(hit.y)).attr("y", ly(1.5) + (cls === "sd" ? 18 : -10))
+          .attr("text-anchor", "middle").style("fill", `var(--${cls})`).style("font-weight", 700).text(hit.y);
+      };
+      mark(s, "sd");
+      if (c && state.revealed) mark(c, "city");
+    }
     plotG.append("text").attr("class", "lbl").attr("x", lx(2025) + 4).attr("y", lm.t + 10).text("today");
 
     const endLabel = (series, cls, name) => {
@@ -249,7 +356,7 @@ function init(data, world) {
       // dashed marker where the reader's guess would put the city
       annoG.append("line").attr("class", "guess-mark").attr("x1", lx(2088)).attr("x2", lx(2100))
         .attr("y1", ly(sdEnd + guess)).attr("y2", ly(sdEnd + guess));
-      annoG.append("text").attr("class", "lbl").attr("x", lx(2088) - 4).attr("y", ly(sdEnd + guess)).attr("dy", "0.35em")
+      annoG.append("text").attr("class", "lbl").attr("x", lx(2088) - 4).attr("y", ly(sdEnd + guess)).attr("dy", "-0.4em")
         .attr("text-anchor", "end").text("your guess");
       const err = Math.abs(guess - actual);
       const verdict = err <= 0.3 ? "Spot on!" : err <= 0.8 ? "Close." : guess < actual ? "It warms more than you thought." : "It warms less than you thought.";
@@ -293,6 +400,8 @@ function init(data, world) {
   });
 
   updateHook();
+  fillFacts();
+  drawDumbbell();
   updateMap();
   drawLines();
 }
