@@ -227,18 +227,24 @@ function init(data, world) {
     });
     // the takeaway stays on the current path (SSP2-4.5), the closest match to today's policies
     const hottest = ranked[ranked.length - 1];
+    // city with the biggest gap between current path and worst case by 2100
+    const widest = realCities
+      .map((c) => ({ c, v: warming(c, "ssp585", 2100) - warming(c, "ssp245", 2100) }))
+      .sort((a, b) => b.v - a.v)[0];
     const deg = (v) => `${v.toFixed(1)} °C`;
     const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
     const yrs = (n) => `${words[n] ?? n} year${n === 1 ? "" : "s"}`;
     const vsWorld = glob ? `the global average (${deg(warming(glob, "ssp245", 2100))}) and ` : "";
     const timing = sdC && gC
-      ? `However, measured against the Paris Agreement's 1.5 °C limit, San Diego's head start is small: the world as a whole passes 1.5 °C around ${gC}, and San Diego passes it around ${sdC}, <strong>only ${yrs(sdC - gC)} later</strong>.`
-      : sdC ? `However, San Diego still passes the Paris Agreement's 1.5 °C limit around ${sdC}.` : "";
+      ? `, yet it passes the Paris Climate Agreement's 1.5 °C limit <strong>only ${yrs(sdC - gC)} after the world</strong>`
+      : "";
     d3.select("#takeaway-text").html(
-      `The ocean slows San Diego's warming, but cannot prevent it. ` +
-      `On our current path, based on today's climate policies, San Diego warms ${deg(sd245)} by 2100, ` +
-      `below ${vsWorld}${hottest.c.name} (${deg(hottest.v)}). ${timing} ` +
-      `And in the worst case, if emissions keep climbing, San Diego's warming can get as high as ${deg(sd585)} by 2100.`
+      `The ocean slows San Diego's warming but can't stop it. ` +
+      `On our current path, San Diego warms ${deg(sd245)} by 2100, less than ${vsWorld}${hottest.c.name} (${deg(hottest.v)})${timing}. ` +
+      `Inland cities have even more at stake: the gap between the current path and the worst case is ` +
+      `${deg(sd585 - sd245)} here but ${deg(widest.v)} in ${widest.c.name}. ` +
+      `Which future we get depends on the whole world, so waiting for it to reach your city is no plan. ` +
+      `<strong>We have to act now.</strong>`
     );
   }
 
